@@ -1,0 +1,18 @@
+{
+  "name": "boa-tracker-frontend",
+  "version": "0.1.0",
+  "description": "BOA-Tracker Frontend Dashboard",
+  "scripts": {
+    "dev": "vercel dev",
+    "build": "echo 'No build step needed for static HTML'",
+    "start": "vercel dev",
+    "lint": "echo 'No linting configured'"
+  },
+  "keywords": [
+    "finance",
+    "tracker",
+    "dashboard"
+  ],
+  "author": "",
+  "license": "MIT"
+}

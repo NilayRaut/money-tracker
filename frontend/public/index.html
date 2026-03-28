@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BOA-Tracker - Spending Accountability</title>
+    <link rel="stylesheet" href="/styles/dashboard.css">
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <h1>BOA-Tracker</h1>
+            <div class="header-info">
+                <div class="budget-progress">
+                    <span class="budget-label">Month to date:</span>
+                    <span class="budget-amount">$0.00</span>
+                    <span class="budget-limit">of $1,200.00</span>
+                </div>
+                <div class="days-left">
+                    <span id="days-left">30</span> days left in month
+                </div>
+            </div>
+            <div class="progress-bar">
+                <div class="progress-fill" style="width: 0%"></div>
+            </div>
+        </header>
+
+        <div class="dashboard-grid">
+            <!-- Panel 1: Takeout Radar -->
+            <div class="panel panel-takeout">
+                <h2>Takeout Radar</h2>
+                <div class="takeout-progress">
+                    <span class="takeout-amount">$0.00</span>
+                    <span class="takeout-limit">of $80 limit</span>
+                </div>
+                <div class="takeout-bar">
+                    <div class="takeout-fill" style="width: 0%"></div>
+                </div>
+                <div class="takeout-orders">
+                    <h3>This Week's Orders</h3>
+                    <div class="orders-list">
+                        <p class="no-orders">No orders yet</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Panel 2: Monthly Burn vs Income -->
+            <div class="panel panel-burn">
+                <h2>Monthly Burn vs Income</h2>
+                <div class="burn-stats">
+                    <div class="burn-item">
+                        <span class="burn-label">Total Spent:</span>
+                        <span class="burn-value">$0.00</span>
+                    </div>
+                    <div class="burn-item">
+                        <span class="burn-label">Income:</span>
+                        <span class="burn-value">$0.00</span>
+                    </div>
+                    <div class="burn-item burn-net">
+                        <span class="burn-label">Net:</span>
+                        <span class="burn-value">$0.00</span>
+                    </div>
+                </div>
+                <div class="burn-projection">
+                    <p>At this pace you'll spend $0.00 by month end</p>
+                </div>
+            </div>
+
+            <!-- Panel 3: Subscription Detective -->
+            <div class="panel panel-subscriptions">
+                <h2>Subscription Detective</h2>
+                <div class="subscriptions-list">
+                    <p class="no-subscriptions">No subscriptions detected yet</p>
+                </div>
+            </div>
+
+            <!-- Panel 4: Week-over-Week -->
+            <div class="panel panel-weekly">
+                <h2>Week-over-Week</h2>
+                <div class="weekly-comparison">
+                    <p class="no-data">No data yet</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Full Transaction Table -->
+        <div class="transactions-section">
+            <h2>All Transactions</h2>
+            <div class="filters">
+                <select id="category-filter">
+                    <option value="">All Categories</option>
+                </select>
+                <input type="text" id="merchant-search" placeholder="Search merchant...">
+            </div>
+            <div class="transactions-table">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Merchant</th>
+                            <th>Category</th>
+                            <th>Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td colspan="4" class="no-transactions">No transactions yet</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script src="/scripts/dashboard.js"></script>
+</body>
+</html>
