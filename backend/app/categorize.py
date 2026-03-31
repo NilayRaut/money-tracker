@@ -59,11 +59,16 @@ class Categorizer:
 
         try:
             response = self.client.messages.create(
-                model="claude-3-haiku-20240307",
+                model="claude-haiku-4-5-20251001",
                 max_tokens=1024,
                 messages=[{"role": "user", "content": prompt}],
             )
-            return json.loads(response.content[0].text.strip())
+            text = response.content[0].text.strip()
+            # Extract JSON object even if Claude wraps it in markdown code fences
+            match = re.search(r'\{.*\}', text, re.DOTALL)
+            if not match:
+                raise ValueError(f"No JSON object found in response: {text[:200]}")
+            return json.loads(match.group())
         except Exception as e:
             print(f"Categorization error: {e}")
             return {m: "Other" for m in merchants}

@@ -16,7 +16,8 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
 from .config import settings
-from .db import init_db, get_db, SessionLocal, Transaction, MerchantCache
+from . import db as db_module
+from .db import init_db, get_db, Transaction, MerchantCache
 from .plaid_client import PlaidClient
 from .categorize import Categorizer
 from .alerts import AlertEngine
@@ -186,10 +187,10 @@ def scheduled_sync():
     if not settings.PLAID_ACCESS_TOKEN:
         print("[sync] Skipping — PLAID_ACCESS_TOKEN not set")
         return
-    if SessionLocal is None:
+    if db_module.SessionLocal is None:
         print("[sync] Skipping — DB not initialized")
         return
-    db = SessionLocal()
+    db = db_module.SessionLocal()
     try:
         result = _do_sync(db)
         print(f"[sync] Scheduled sync complete: {result}")
@@ -322,9 +323,9 @@ async def plaid_webhook(request: Request, db: Session = Depends(get_db)):
 
 def scheduled_digest():
     """Called by APScheduler every Sunday at 9am."""
-    if SessionLocal is None or not alert_engine or not digest_gen:
+    if db_module.SessionLocal is None or not alert_engine or not digest_gen:
         return
-    db = SessionLocal()
+    db = db_module.SessionLocal()
     try:
         today = date.today()
         week_start = today - timedelta(days=6)
