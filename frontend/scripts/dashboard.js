@@ -1,10 +1,12 @@
 /**
  * BOA-Tracker Dashboard JavaScript
- * Dashboard functionality and API calls
  */
 
-// Get backend URL from environment or use default
-const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8000';
+// On Vercel: use relative URLs (proxied through frontend/api/*.js).
+// Locally: call the backend directly.
+const BACKEND_URL = (typeof window !== 'undefined' && window.location.hostname !== 'localhost')
+    ? ''
+    : 'http://localhost:8000';
 
 // DOM elements
 const budgetAmount = document.querySelector('.budget-amount');
@@ -17,135 +19,191 @@ const merchantSearch = document.getElementById('merchant-search');
 
 // Initialize dashboard
 async function initDashboard() {
-    console.log('Initializing BOA-Tracker Dashboard...');
-    
-    // Load all data
-    await loadBudgetData();
-    await loadTakeoutData();
-    await loadTransactions();
-    
-    // Set up event listeners
+    await Promise.all([
+        loadBudgetData(),
+        loadTakeoutData(),
+        loadSubscriptions(),
+        loadWeekOverWeek(),
+        loadTransactions(),
+    ]);
+
     setupEventListeners();
-    
-    // Start polling for updates (every 30 seconds)
-    setInterval(loadBudgetData, 30000);
-    setInterval(loadTakeoutData, 30000);
-    setInterval(loadTransactions, 30000);
+
+    // Poll for updates every 30 seconds
+    setInterval(() => {
+        loadBudgetData();
+        loadTakeoutData();
+        loadSubscriptions();
+        loadWeekOverWeek();
+        loadTransactions();
+    }, 30000);
 }
 
-// Load budget data
+// ── Budget / Monthly Burn ──────────────────────────────────────────
+
 async function loadBudgetData() {
     try {
-        const response = await fetch(`${BACKEND_URL}/api/budget`);
-        const data = await response.json();
-        
-        // Update UI
-        if (budgetAmount) {
-            budgetAmount.textContent = `$${data.total_spent.toFixed(2)}`;
-        }
-        
+        const data = await fetchJSON('/api/budget');
+
+        // Header bar
+        if (budgetAmount) budgetAmount.textContent = `$${data.total_spent.toFixed(2)}`;
+        if (daysLeft) daysLeft.textContent = data.days_left;
         if (budgetProgress) {
-            const percentage = (data.total_spent / data.monthly_budget) * 100;
-            budgetProgress.style.width = `${Math.min(percentage, 100)}%`;
-            
-            // Add warning class if over 80%
-            if (percentage >= 80) {
-                budgetProgress.classList.add('warning');
-            } else {
-                budgetProgress.classList.remove('warning');
-            }
+            const pct = (data.total_spent / data.monthly_budget) * 100;
+            budgetProgress.style.width = `${Math.min(pct, 100)}%`;
+            budgetProgress.classList.toggle('warning', pct >= 80);
         }
-        
-        if (daysLeft) {
-            daysLeft.textContent = data.days_left;
+
+        // Monthly Burn vs Income panel
+        const burnValues = document.querySelectorAll('.burn-value');
+        if (burnValues.length >= 3) {
+            const net = data.income - data.total_spent;
+            burnValues[0].textContent = `$${data.total_spent.toFixed(2)}`;
+            burnValues[1].textContent = `$${data.income.toFixed(2)}`;
+            burnValues[2].textContent = `${net >= 0 ? '+' : ''}$${net.toFixed(2)}`;
+            burnValues[2].style.color = net >= 0 ? '#2ecc71' : '#e74c3c';
         }
-    } catch (error) {
-        console.error('Error loading budget data:', error);
+        const projection = document.querySelector('.burn-projection p');
+        if (projection) {
+            projection.textContent = `At this pace you'll spend $${data.projection.toFixed(2)} by month end`;
+        }
+    } catch (err) {
+        console.error('Budget load error:', err);
     }
 }
 
-// Load takeout data
+// ── Takeout Radar ─────────────────────────────────────────────────
+
 async function loadTakeoutData() {
     try {
-        const response = await fetch(`${BACKEND_URL}/api/takeout`);
-        const data = await response.json();
-        
-        // Update UI
-        if (takeoutAmount) {
-            takeoutAmount.textContent = `$${data.week_spent.toFixed(2)}`;
-        }
-        
+        const data = await fetchJSON('/api/takeout');
+
+        if (takeoutAmount) takeoutAmount.textContent = `$${data.week_spent.toFixed(2)}`;
         if (takeoutProgress) {
-            const percentage = (data.week_spent / data.weekly_limit) * 100;
-            takeoutProgress.style.width = `${Math.min(percentage, 100)}%`;
-            
-            // Add warning class if over 80%
-            if (percentage >= 80) {
-                takeoutProgress.classList.add('warning');
+            const pct = (data.week_spent / data.weekly_limit) * 100;
+            takeoutProgress.style.width = `${Math.min(pct, 100)}%`;
+            takeoutProgress.classList.toggle('warning', pct >= 80);
+        }
+
+        const ordersList = document.querySelector('.orders-list');
+        if (ordersList) {
+            if (data.orders && data.orders.length > 0) {
+                ordersList.innerHTML = data.orders.map(o => `
+                    <div class="order-item">
+                        <span class="order-date">${new Date(o.date + 'T00:00:00').toLocaleDateString()}</span>
+                        <span class="order-merchant">${o.merchant}</span>
+                        <span class="order-amount">$${o.amount.toFixed(2)}</span>
+                    </div>
+                `).join('');
             } else {
-                takeoutProgress.classList.remove('warning');
+                ordersList.innerHTML = '<p class="no-orders">No orders yet</p>';
             }
         }
-        
-        // Update orders list
-        const ordersList = document.querySelector('.orders-list');
-        if (ordersList && data.orders && data.orders.length > 0) {
-            ordersList.innerHTML = data.orders.map(order => `
-                <div class="order-item">
-                    <div class="order-date">${new Date(order.date).toLocaleDateString()}</div>
-                    <div class="order-merchant">${order.merchant}</div>
-                    <div class="order-amount">$${order.amount.toFixed(2)}</div>
-                </div>
-            `).join('');
-        }
-    } catch (error) {
-        console.error('Error loading takeout data:', error);
+    } catch (err) {
+        console.error('Takeout load error:', err);
     }
 }
 
-// Load transactions
+// ── Subscription Detective ────────────────────────────────────────
+
+async function loadSubscriptions() {
+    try {
+        const subs = await fetchJSON('/api/subscriptions');
+        const list = document.querySelector('.subscriptions-list');
+        if (!list) return;
+
+        if (!subs || subs.length === 0) {
+            list.innerHTML = '<p class="no-subscriptions">No subscriptions detected yet</p>';
+            return;
+        }
+
+        list.innerHTML = subs.map(s => `
+            <div class="subscription-item">
+                <span class="sub-merchant">${s.merchant}</span>
+                <span class="sub-amount">$${s.amount.toFixed(2)}/mo</span>
+                <span class="sub-meta">${s.months_detected} months · last ${s.last_charged}</span>
+            </div>
+        `).join('');
+    } catch (err) {
+        console.error('Subscriptions load error:', err);
+    }
+}
+
+// ── Week-over-Week ────────────────────────────────────────────────
+
+async function loadWeekOverWeek() {
+    try {
+        const rows = await fetchJSON('/api/week-over-week');
+        const container = document.querySelector('.weekly-comparison');
+        if (!container) return;
+
+        if (!rows || rows.length === 0) {
+            container.innerHTML = '<p class="no-data">No data yet</p>';
+            return;
+        }
+
+        container.innerHTML = `
+            <table class="wow-table">
+                <thead>
+                    <tr>
+                        <th>Category</th>
+                        <th>This week</th>
+                        <th>Last week</th>
+                        <th>Change</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${rows.map(r => `
+                        <tr>
+                            <td>${r.category}</td>
+                            <td>$${r.this_week.toFixed(2)}</td>
+                            <td>$${r.last_week.toFixed(2)}</td>
+                            <td style="color:${r.change > 0 ? '#e74c3c' : '#2ecc71'}">
+                                ${r.change > 0 ? '+' : ''}$${r.change.toFixed(2)}
+                                (${r.change_pct > 0 ? '+' : ''}${r.change_pct}%)
+                            </td>
+                        </tr>
+                    `).join('')}
+                </tbody>
+            </table>
+        `;
+    } catch (err) {
+        console.error('Week-over-week load error:', err);
+    }
+}
+
+// ── Transactions ──────────────────────────────────────────────────
+
 async function loadTransactions() {
     try {
         const category = categoryFilter ? categoryFilter.value : '';
         const merchant = merchantSearch ? merchantSearch.value : '';
-        
-        let url = `${BACKEND_URL}/api/transactions`;
         const params = new URLSearchParams();
-        
         if (category) params.append('category', category);
         if (merchant) params.append('merchant', merchant);
-        
-        if (params.toString()) {
-            url += `?${params.toString()}`;
-        }
-        
-        const response = await fetch(url);
-        const transactions = await response.json();
-        
-        // Update transactions table
+
+        const url = `/api/transactions${params.toString() ? '?' + params.toString() : ''}`;
+        const transactions = await fetchJSON(url);
+
         updateTransactionsTable(transactions);
-    } catch (error) {
-        console.error('Error loading transactions:', error);
+        updateCategoryFilter(transactions);
+    } catch (err) {
+        console.error('Transactions load error:', err);
     }
 }
 
-// Update transactions table
 function updateTransactionsTable(transactions) {
     const tbody = document.querySelector('.transactions-table tbody');
     if (!tbody) return;
-    
+
     if (!transactions || transactions.length === 0) {
-        tbody.innerHTML = `
-            <tr>
-                <td colspan="4" class="no-transactions">No transactions yet</td>
-            </tr>
-        `;
+        tbody.innerHTML = '<tr><td colspan="4" class="no-transactions">No transactions yet</td></tr>';
         return;
     }
-    
+
     tbody.innerHTML = transactions.map(t => `
         <tr>
-            <td>${new Date(t.date).toLocaleDateString()}</td>
+            <td>${new Date(t.date + 'T00:00:00').toLocaleDateString()}</td>
             <td>${t.merchant || t.description}</td>
             <td>${t.category}</td>
             <td class="amount ${t.amount >= 0 ? 'positive' : 'negative'}">
@@ -155,32 +213,37 @@ function updateTransactionsTable(transactions) {
     `).join('');
 }
 
-// Setup event listeners
-function setupEventListeners() {
-    // Filter change events
-    if (categoryFilter) {
-        categoryFilter.addEventListener('change', loadTransactions);
-    }
-    
-    if (merchantSearch) {
-        merchantSearch.addEventListener('input', debounce(loadTransactions, 300));
-    }
+function updateCategoryFilter(transactions) {
+    if (!categoryFilter) return;
+    const current = categoryFilter.value;
+    const categories = [...new Set(transactions.map(t => t.category).filter(Boolean))].sort();
+    categoryFilter.innerHTML = '<option value="">All Categories</option>' +
+        categories.map(c => `<option value="${c}" ${c === current ? 'selected' : ''}>${c}</option>`).join('');
 }
 
-// Debounce function for search
+// ── Helpers ───────────────────────────────────────────────────────
+
+async function fetchJSON(path) {
+    const res = await fetch(`${BACKEND_URL}${path}`);
+    if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+    return res.json();
+}
+
+function setupEventListeners() {
+    if (categoryFilter) categoryFilter.addEventListener('change', loadTransactions);
+    if (merchantSearch) merchantSearch.addEventListener('input', debounce(loadTransactions, 300));
+}
+
 function debounce(func, wait) {
     let timeout;
-    return function executedFunction(...args) {
-        const later = () => {
-            clearTimeout(timeout);
-            func(...args);
-        };
+    return function (...args) {
         clearTimeout(timeout);
-        timeout = setTimeout(later, wait);
+        timeout = setTimeout(() => func(...args), wait);
     };
 }
 
-// Initialize when DOM is ready
+// ── Boot ──────────────────────────────────────────────────────────
+
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initDashboard);
 } else {

@@ -3,6 +3,8 @@ BOA-Tracker Configuration
 Application configuration management using Pydantic Settings
 """
 
+from typing import Optional
+
 from pydantic_settings import BaseSettings
 
 
@@ -12,7 +14,7 @@ class Settings(BaseSettings):
     # Plaid Configuration
     PLAID_CLIENT_ID: str
     PLAID_SECRET: str
-    PLAID_ACCESS_TOKEN: str
+    PLAID_ACCESS_TOKEN: Optional[str] = None
     PLAID_ENV: str = "sandbox"
 
     # Anthropic API (Claude)

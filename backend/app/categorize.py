@@ -3,9 +3,11 @@ BOA-Tracker Categorization
 Claude API integration for merchant categorization
 """
 
+import json
+import re
+
 from anthropic import Anthropic
 
-# Categories for categorization
 CATEGORIES = [
     "Takeout/Delivery",
     "Groceries",
@@ -22,62 +24,46 @@ CATEGORIES = [
 
 
 class Categorizer:
-    """Claude API client for merchant categorization"""
+    """Merchant categorizer using Claude Messages API."""
 
     def __init__(self, api_key: str):
-        """Initialize Claude client"""
         self.client = Anthropic(api_key=api_key)
 
-    def clean_merchant_name(self, raw_name: str) -> str:
-        """Clean merchant name by removing noise"""
-        # Remove transaction codes (e.g., #4821)
-        import re
-        cleaned = re.sub(r'#\d+', '', raw_name)
-        
-        # Remove location suffixes (e.g., BOSTON, NYC)
-        cleaned = re.sub(r'\s+(BOSTON|NYC|CHICAGO|LA|SF|SEATTLE|DENVER|ATLANTA|MIAMI|DALLAS|HOUSTON|PHOENIX|SAN\s+DIEGO)\s*$', '', cleaned, flags=re.IGNORECASE)
-        
-        # Standardize separators
-        cleaned = re.sub(r'\s*[*]\s*', ' - ', cleaned)
-        cleaned = re.sub(r'\s*[*]\s*', ' - ', cleaned)
-        
-        # Remove special characters
-        cleaned = re.sub(r'[^\w\s\-]', '', cleaned)
-        
-        return cleaned.strip()
+    def clean_merchant_name(self, raw: str) -> str:
+        """Strip noise from raw Plaid merchant name."""
+        s = re.sub(r'#\d+', '', raw)
+        s = re.sub(
+            r'\s+(BOSTON|NYC|CHICAGO|LA|SF|SEATTLE|DENVER|ATLANTA|MIAMI'
+            r'|DALLAS|HOUSTON|PHOENIX|SAN\s+DIEGO)\s*$',
+            '', s, flags=re.IGNORECASE,
+        )
+        s = re.sub(r'\s*\*\s*', ' - ', s)
+        s = re.sub(r'[^\w\s\-]', '', s)
+        return s.strip()
 
-    async def batch_categorize(self, merchants: list[str]) -> dict[str, str]:
-        """Categorize a batch of merchants (max 25 per call)"""
+    def batch_categorize(self, merchants: list) -> dict:
+        """Categorize up to 25 merchants in one API call.
+
+        Synchronous. Returns {merchant_name: category_string}.
+        Only merchant names are sent — no amounts or account data.
+        """
         if not merchants:
             return {}
-        
-        prompt = f"""Categorize these merchants into one of these categories: {', '.join(CATEGORIES)}
 
-Merchants:
-{chr(10).join(f"- {merchant}" for merchant in merchants)}
-
-Return a JSON object with merchant names as keys and categories as values.
-Only return the JSON object, no other text."""
+        prompt = (
+            f"Categorize these merchants into exactly one of: {', '.join(CATEGORIES)}\n\n"
+            + "\n".join(f"- {m}" for m in merchants)
+            + "\n\nReturn only a valid JSON object mapping merchant names to categories. "
+            "No markdown, no explanation, just the JSON object."
+        )
 
         try:
             response = self.client.messages.create(
-                model="claude-3-sonnet-20240229",
+                model="claude-3-haiku-20240307",
                 max_tokens=1024,
-                messages=[
-                    {
-                        "role": "user",
-                        "content": prompt
-                    }
-                ]
+                messages=[{"role": "user", "content": prompt}],
             )
-            
-            # Parse response
-            import json
-            result = json.loads(response.content[0].text)
-            return result
+            return json.loads(response.content[0].text.strip())
         except Exception as e:
-            print(f"Error categorizing merchants: {e}")
-            return {merchant: "Other" for merchant in merchants}
-
-
-# Categorizer will be fully implemented in Phase 3
+            print(f"Categorization error: {e}")
+            return {m: "Other" for m in merchants}
